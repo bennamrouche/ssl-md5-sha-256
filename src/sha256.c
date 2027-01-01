@@ -33,7 +33,7 @@ static void store_be32(unsigned char *p, uint32_t value)
 	p[3] = (unsigned char)value;
 }
 
-static void transform(t_sha256_ctx *ctx, const unsigned char block[64])
+static void transform(t_hash_ctx *ctx, const unsigned char block[64])
 {
 	uint32_t w[64], a,b,c,d,e,f,g,h,s0,s1,ch,maj,t1,t2;
 	unsigned int i;
@@ -61,9 +61,8 @@ static void transform(t_sha256_ctx *ctx, const unsigned char block[64])
 	ctx->state[4]+=e; ctx->state[5]+=f; ctx->state[6]+=g; ctx->state[7]+=h;
 }
 
-void sha256_init(void *context)
+void sha256_init(t_hash_ctx *ctx)
 {
-	t_sha256_ctx *ctx = (t_sha256_ctx *)context;
 	/* Initial chaining values defined by SHA-256. */
 	static const uint32_t initial[8] = {
 		0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
@@ -74,9 +73,8 @@ void sha256_init(void *context)
 	ctx->block_len = 0;
 }
 
-void sha256_update(void *context, const unsigned char *data, size_t len)
+void sha256_update(t_hash_ctx *ctx, const unsigned char *data, size_t len)
 {
-	t_sha256_ctx *ctx = (t_sha256_ctx *)context;
 	size_t take;
 	/* Keep incomplete blocks between calls; the input source may chunk anywhere. */
 	ctx->total_bytes += len;
@@ -94,9 +92,8 @@ void sha256_update(void *context, const unsigned char *data, size_t len)
 	}
 }
 
-void sha256_final(void *context, unsigned char *digest)
+void sha256_final(t_hash_ctx *ctx, unsigned char *digest)
 {
-	t_sha256_ctx *ctx = (t_sha256_ctx *)context;
 	uint64_t bit_length = ctx->total_bytes * 8;
 	unsigned int i;
 	/* Pad to 56 bytes, then append the original length in big-endian order. */

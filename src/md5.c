@@ -21,7 +21,7 @@ static void store_le32(unsigned char *p, uint32_t value)
 	p[3] = (unsigned char)(value >> 24);
 }
 
-static void transform(t_md5_ctx *ctx, const unsigned char block[64])
+static void transform(t_hash_ctx *ctx, const unsigned char block[64])
 {
 	/* K and shifts are the fixed constants and rotation schedule from MD5. */
 	static const uint32_t k[64] = {
@@ -67,9 +67,8 @@ static void transform(t_md5_ctx *ctx, const unsigned char block[64])
 	ctx->state[3] += d;
 }
 
-void md5_init(void *context)
+void md5_init(t_hash_ctx *ctx)
 {
-	t_md5_ctx *ctx = (t_md5_ctx *)context;
 	/* Initial chaining values defined by MD5. */
 	ctx->state[0] = 0x67452301;
 	ctx->state[1] = 0xefcdab89;
@@ -79,9 +78,8 @@ void md5_init(void *context)
 	ctx->block_len = 0;
 }
 
-void md5_update(void *context, const unsigned char *data, size_t len)
+void md5_update(t_hash_ctx *ctx, const unsigned char *data, size_t len)
 {
-	t_md5_ctx *ctx = (t_md5_ctx *)context;
 	size_t take;
 	/* Preserve partial blocks; transform only when all 64 bytes are present. */
 	ctx->total_bytes += len;
@@ -100,9 +98,8 @@ void md5_update(void *context, const unsigned char *data, size_t len)
 	}
 }
 
-void md5_final(void *context, unsigned char *digest)
+void md5_final(t_hash_ctx *ctx, unsigned char *digest)
 {
-	t_md5_ctx *ctx = (t_md5_ctx *)context;
 	uint64_t bit_length = ctx->total_bytes * 8;
 	unsigned int i;
 	unsigned char length_bytes[8];
