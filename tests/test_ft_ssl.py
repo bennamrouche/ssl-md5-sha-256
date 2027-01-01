@@ -60,6 +60,14 @@ class MandatoryCLI(unittest.TestCase):
                 result = run_ssl(command, "-r", str(path))
                 self.assertEqual(result.stdout, f"{digest} {path}\n".encode())
 
+    def test_default_stdin(self):
+        payload = b"42 is nice\n"
+        for command in ("md5", "sha256"):
+            result = run_ssl(command, input_bytes=payload)
+            digest = hashlib.new(command, payload).hexdigest().encode()
+            self.assertEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, b"(stdin)= " + digest + b"\n")
+
     def test_explicit_operand_does_not_hash_stdin(self):
         result = run_ssl("md5", "-q", "-s", "abc", input_bytes=b"ignored")
         self.assertEqual(result.stdout, hashlib.md5(b"abc").hexdigest().encode() + b"\n")
@@ -74,11 +82,19 @@ class MandatoryCLI(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, b'("hello")= ' + digest + b"\n")
 
+    def test_flags_after_file_are_paths(self):
+        for command in ("md5", "sha256"):
+            result = run_ssl(command, "-q", "/dev/null", "-s", "/dev/null")
+            digest = hashlib.new(command, b"").hexdigest().encode()
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(b": -s:", result.stderr)
+            self.assertEqual(result.stdout, (digest + b"\n") * 2)
+
     def test_errors_are_controlled(self):
         for args in ((), ("unknown",), ("md5", "-s"), ("sha256", "/no/such/ft_ssl/file")):
             with self.subTest(args=args):
                 result = run_ssl(*args)
-                self.assertNotEqual(result.returncode, -11, "segmentation fault")
+                self.assertGreater(result.returncode, 0)
                 self.assertTrue(result.stderr or result.stdout, "expected usage or diagnostic")
 
 

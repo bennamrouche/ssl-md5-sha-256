@@ -2,9 +2,12 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #define IO_BUFFER_SIZE 4096
+
+typedef enum e_input { INPUT_STDIN, INPUT_PIPE, INPUT_STRING, INPUT_FILE } t_input;
 
 typedef struct s_options {
 	int quiet;
@@ -45,13 +48,17 @@ static int write_text(int fd, const char *s)
 static void report_io_error(const char *algorithm, const char *name,
 	const char *operation)
 {
+	int error = errno;
+
 	write_text(STDERR_FILENO, "ft_ssl: ");
 	write_text(STDERR_FILENO, algorithm);
 	write_text(STDERR_FILENO, ": ");
 	write_text(STDERR_FILENO, name);
 	write_text(STDERR_FILENO, ": ");
 	write_text(STDERR_FILENO, operation);
-	write_text(STDERR_FILENO, " failed\n");
+	write_text(STDERR_FILENO, ": ");
+	write_text(STDERR_FILENO, strerror(error));
+	write_text(STDERR_FILENO, "\n");
 }
 
 static void report_argument_error(const char *algorithm, const char *message)
@@ -76,7 +83,7 @@ static void bytes_to_hex(const unsigned char *bytes, size_t len, char *hex)
 }
 
 static int print_digest(const t_hash_spec *spec, const t_options *options,
-	const char *kind, const char *name, const unsigned char *digest)
+	t_input kind, const char *name, const unsigned char *digest)
 {
 	char hex[65];
 	int rc = 0;
@@ -84,10 +91,10 @@ static int print_digest(const t_hash_spec *spec, const t_options *options,
 	bytes_to_hex(digest, spec->digest_size, hex);
 	if (options->quiet) {
 		rc = write_text(STDOUT_FILENO, hex);
-	} else if (kind[0] == 'p') {
+	} else if (kind == INPUT_PIPE) {
 		rc = write_text(STDOUT_FILENO, "\")= ");
 		if (!rc) rc = write_text(STDOUT_FILENO, hex);
-	} else if (kind[0] == 's') {
+	} else if (kind == INPUT_STRING) {
 		if (options->reverse) {
 			rc = write_text(STDOUT_FILENO, hex);
 			if (!rc) rc = write_text(STDOUT_FILENO, " \"");
@@ -100,7 +107,7 @@ static int print_digest(const t_hash_spec *spec, const t_options *options,
 			if (!rc) rc = write_text(STDOUT_FILENO, "\") = ");
 			if (!rc) rc = write_text(STDOUT_FILENO, hex);
 		}
-	} else if (kind[0] == 'f') {
+	} else if (kind == INPUT_FILE) {
 		if (options->reverse) {
 			rc = write_text(STDOUT_FILENO, hex);
 			if (!rc) rc = write_text(STDOUT_FILENO, " ");
@@ -126,7 +133,7 @@ static int print_digest(const t_hash_spec *spec, const t_options *options,
 }
 
 static int read_job(const t_hash_spec *spec, int fd, int echo,
-	const t_options *options, const char *kind, const char *name)
+	const t_options *options, t_input kind, const char *name)
 {
 	unsigned char buffer[IO_BUFFER_SIZE];
 	unsigned char digest[32];
@@ -219,7 +226,7 @@ static int hash_string(const t_hash_spec *spec, const char *value,
 	spec->init(ctx);
 	spec->update(ctx, (const unsigned char *)value, text_length(value));
 	spec->final(ctx, digest);
-	if (print_digest(spec, options, "string", value, digest) < 0) {
+	if (print_digest(spec, options, INPUT_STRING, value, digest) < 0) {
 		report_io_error(spec->command, "stdout", "write");
 		failed = 1;
 	}
@@ -237,7 +244,7 @@ static int hash_file(const t_hash_spec *spec, const char *path,
 		report_io_error(spec->command, path, "open");
 		return -1;
 	}
-	result = read_job(spec, fd, 0, options, "file", path);
+	result = read_job(spec, fd, 0, options, INPUT_FILE, path);
 	if (close(fd) < 0) {
 		report_io_error(spec->command, path, "close");
 		result = -1;
@@ -263,7 +270,7 @@ int run_hash_command(const t_hash_spec *spec, int argc, char **argv)
 			options.reverse = 1;
 		} else if (!files_started && argv[i][0] == '-' && argv[i][1] == 'p'
 			&& argv[i][2] == '\0') {
-			if (read_job(spec, STDIN_FILENO, 1, &options, "pipe", "stdin") < 0)
+			if (read_job(spec, STDIN_FILENO, 1, &options, INPUT_PIPE, "stdin") < 0)
 				failed = 1;
 			have_job = 1;
 		} else if (!files_started && argv[i][0] == '-' && argv[i][1] == 's'
@@ -286,7 +293,7 @@ int run_hash_command(const t_hash_spec *spec, int argc, char **argv)
 		i++;
 	}
 	if (!have_job
-		&& read_job(spec, STDIN_FILENO, 0, &options, "stdin", "stdin") < 0)
+		&& read_job(spec, STDIN_FILENO, 0, &options, INPUT_STDIN, "stdin") < 0)
 		failed = 1;
 	return failed ? 1 : 0;
 }
